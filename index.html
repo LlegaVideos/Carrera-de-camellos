@@ -408,6 +408,14 @@ body.blurred #blurTarget{filter:brightness(.55)}
 .btn::after{content:"";position:absolute;top:0;bottom:0;width:30%;left:-45%;background:linear-gradient(100deg,transparent,#fff7,transparent);transform:skewX(-20deg);animation:shine 3.8s ease-in-out infinite}
 @keyframes shine{55%,100%{left:130%}}
 </style>
+<style>
+.screen.fair-bg>*{flex-shrink:0}
+#emojiPick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0}
+#emojiPick button{font-size:24px;padding:5px 0;border-radius:11px;border:2px solid #e4c07844;background:#0005;cursor:pointer}
+#emojiPick button.on{border-color:#ffe17f;background:#e9aa2f44;box-shadow:0 0 12px #f7bd4c88}
+#trackWrap{height:39%!important}
+#boardWrap{height:61%!important;padding-bottom:calc(50px + env(safe-area-inset-bottom))}
+</style>
 </head>
 <body>
 
@@ -431,12 +439,14 @@ body.blurred #blurTarget{filter:brightness(.55)}
  <canvas id="cLobby"></canvas>
  <div class="marquee">
  <h1>GRAN CARRERA DE CAMELLOS</h1>
- <p>Caseta de Feria · Hasta 7 jugadores · Gana carreras y lidera la sala · v5</p>
+ <p>Caseta de Feria · Hasta 7 jugadores · Gana carreras y lidera la sala · v6</p>
  </div>
 
  <!-- Paso 1: Crear o Unirse -->
  <div class="panel" id="joinPanel">
  <input id="inpName" maxlength="14" placeholder="Tu nombre (jinete)">
+ <div style="font-size:12px;text-align:center;color:#ffd8a8;margin-top:4px">Elige tu emoji</div>
+ <div id="emojiPick"></div>
  <input id="inpCode" maxlength="5" placeholder="Código de sala (para unirte)" style="text-transform:uppercase">
  <button class="btn gold" id="bJoin">UNIRME A LA SALA</button>
  <button class="btn" id="bCreate">CREAR MI PROPIA SALA</button>
@@ -486,7 +496,7 @@ body.blurred #blurTarget{filter:brightness(.55)}
  <h3 style="color:#ffe9b0;margin:6px"> Carreras ganadas en esta sala</h3>
  <div id="podList"></div>
  <button class="btn green" id="bRematch">SIGUIENTE CARRERA</button>
- <button class="btn" id="bNewRoom">CREAR MI PROPIA SALA</button>
+ 
  <div id="rematchHint"></div>
  </div>
  </div>
@@ -512,6 +522,7 @@ const LS = {
  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
 };
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(16).padStart(2,'0')).join('');
+const EMOJIS=['😀','😂','😎','🤩','🥳','😜','🤠','😈','👻','👽','🐶','🐱','🦊','🐻','🐼','🦁','🐸','🐵','🦄','🐫'];
 const newCode = () => Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
 const esc = s => String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const setStatus = t => { $('#st').textContent = t; };
@@ -639,8 +650,8 @@ function hostAct(tk,m){
  if(m.t==='join'){
  if(!p){
  if(S.players.length>=MAX_PLAYERS){ const b=S.players.findIndex(x=>x.bot); if(b<0||S.phase==='race'||S.phase==='countdown') return reply(tk,{t:'full'}); S.players.splice(b,1); }
- p=mkP(tk,String(m.name||'Jinete').slice(0,14),false); S.players.push(p); paint();
- } else { p.on=true; if(m.name) p.name=String(m.name).slice(0,14); }
+ p=mkP(tk,String(m.name||'Jinete').slice(0,14),false); p.emoji=EMOJIS.includes(m.emoji)?m.emoji:EMOJIS[0]; S.players.push(p); paint();
+ } else { p.on=true; if(m.name) p.name=String(m.name).slice(0,14); if(EMOJIS.includes(m.emoji)) p.emoji=m.emoji; }
  return broadcast();
  }
  if(!p)return;
@@ -679,7 +690,7 @@ function connectRoom(){
  S = newState();
  clients = BROKERS.map(url=>{
  const c=open_(url);
- c.on('connect',()=>c.subscribe(topic()+'/host',{qos:1},()=>{ hostAct(me.token,{t:'join',name:me.name}); }));
+ c.on('connect',()=>c.subscribe(topic()+'/host',{qos:1},()=>{ hostAct(me.token,{t:'join',name:me.name,emoji:me.emoji}); }));
  c.on('message',(_,raw)=>{
  const m=parse(raw);
  if(!m||typeof m.token!=='string'||m.token===me.token) return;
@@ -698,7 +709,7 @@ function connectRoom(){
  },5000);
  } else {
  let b=0,c,last=Date.now();
- const join=()=>pub(c,topic()+'/host',{t:'join',token:me.token,name:me.name});
+ const join=()=>pub(c,topic()+'/host',{t:'join',token:me.token,name:me.name,emoji:me.emoji});
  const dial=()=>{
  const old=c, n=c=open_(BROKERS[b]);
  clients=[n]; last=Date.now(); old?.end(true);
@@ -726,7 +737,7 @@ function applyView(snap,id){
  if(ph==='lobby'){
  show(false);
  $('#lblCount').textContent=snap.players.length;
- $('#playerList').innerHTML=snap.players.map(p=>`<div class="p-card ${p.bot||snap.readyIds.includes(p.id)?'ready':''}"><span class="p-dot" style="background:${p.color}"></span><span>${esc(p.name)}${p.id===myId?' (Tú)':''}</span><span style="margin-left:auto">${p.bot||snap.readyIds.includes(p.id)?'':''}</span></div>`).join('');
+ $('#playerList').innerHTML=snap.players.map(p=>`<div class="p-card ${p.bot||snap.readyIds.includes(p.id)?'ready':''}"><span class="p-dot" style="background:${p.color}"></span><span>${p.emoji||''} ${esc(p.name)}${p.id===myId?' (Tú)':''}</span><span style="margin-left:auto">${p.bot||snap.readyIds.includes(p.id)?'':''}</span></div>`).join('');
  $('#bBots').textContent=' Completar con bots: '+(snap.bots?'SÍ':'NO'); $('#bBots').disabled=!isHost();
  const r=snap.readyIds.includes(myId); $('#bStart').disabled=r; $('#bStart').textContent=r?'LISTO · ESPERANDO…':'START (LISTO)';
  }
@@ -748,8 +759,8 @@ function applyView(snap,id){
  if(lastPhase!=='end'){ stopMusic(); party=1; partyT=performance.now(); parts=[]; show(true,false,true); playFanfare(); }
  const w=snap.players.find(p=>p.id===snap.winner);
  $('#winTitle').textContent='¡GANADOR DE LA CARRERA!';
- $('#winName').textContent=w.name;
- $('#podList').innerHTML=[...snap.players].sort((a,b)=>b.wins-a.wins||b.steps-a.steps).map((p,i)=>`<div class="pod-row ${p.id===snap.winner?'first':''}"><span style="border-left:8px solid ${p.color};padding-left:8px">${i+1}. ${esc(p.name)}${p.id===myId?' (Tú)':''}</span><span> ${p.wins}</span></div>`).join('');
+ $('#winName').textContent=(w.emoji?w.emoji+' ':'')+w.name;
+ $('#podList').innerHTML=[...snap.players].sort((a,b)=>b.wins-a.wins||b.steps-a.steps).map((p,i)=>`<div class="pod-row ${p.id===snap.winner?'first':''}"><span style="border-left:8px solid ${p.color};padding-left:8px">${i+1}. ${p.emoji||''} ${esc(p.name)}${p.id===myId?' (Tú)':''}</span><span> ${p.wins}</span></div>`).join('');
  const r=snap.rematchIds.includes(myId); $('#bRematch').disabled=r; $('#bRematch').textContent=r?'LISTO · ESPERANDO…':'SIGUIENTE CARRERA';
  }
  lastPhase=ph;
@@ -935,12 +946,12 @@ function drawTrack(now){
    drawCamel(c,x,y,sc,p.color,i+1,moving?now/(p.gold?48:82):0,p.id===myId);
    c.shadowBlur=0;
    // Etiqueta elevada del participante.
-   const label=(p.gold?'✦ ':'')+p.name;
-   c.font='800 9px Nunito';const tw=Math.min(78,c.measureText(label).width+10);
+   const label=(p.gold?'✦ ':'')+(p.emoji?p.emoji+' ':'')+p.name;
+   c.font='800 9px Nunito';const tw=Math.min(84,c.measureText(label).width+10), lx=Math.min(x+16,tW-tw-3);
    c.fillStyle=p.id===myId?'#3b1a14dd':'#211119cc';
-   roundRectPath(c,x+16,y-20,tw,12,5);c.fill();
+   roundRectPath(c,lx,y-20,tw,12,5);c.fill();
    c.strokeStyle=p.id===myId?'#ffdf86':'#fff1cc55';c.lineWidth=.7;c.stroke();
-   c.fillStyle=p.id===myId?'#ffe5a0':'#fff4dd';c.textAlign='left';c.textBaseline='middle';c.fillText(label,x+21,y-14,tw-8);
+   c.fillStyle=p.id===myId?'#ffe5a0':'#fff4dd';c.textAlign='left';c.textBaseline='middle';c.fillText(label,lx+5,y-14,tw-8);
  });
  c.restore();
 }
@@ -1138,7 +1149,6 @@ function drawBoard(now){
  });
  // Línea de lanzamiento iluminada.
  c.save();c.setLineDash([6,5]);c.strokeStyle='#ffe2a077';c.lineWidth=1.2;c.beginPath();c.moveTo(bW*.09,redLineY);c.lineTo(bW*.91,redLineY);c.stroke();c.setLineDash([]);c.restore();
- c.fillStyle='#ffe6b4';c.font='800 9px Nunito';c.textAlign='center';c.fillText('ZONA DE LANZAMIENTO',bW/2,bH*.78);
  // Guía cinemática durante el gesto.
  if(drag.on&&throws<4){
    const [vx,vy]=shotVel();let px=ball.x,py=ball.y,uy=vy;
@@ -1227,13 +1237,12 @@ requestAnimationFrame(loop);
 
 /* ================= EVENTOS UI ================= */
 function leaveRoom(){
- stopMusic(); clearConn(); S=null; V=null; myId=null; lastPhase=''; lastCd=-1; party=0; rush=false; fxParticles=[]; shakeUntil=0; me=me&&{name:me.name};
+ stopMusic(); clearConn(); S=null; V=null; myId=null; lastPhase=''; lastCd=-1; party=0; rush=false; fxParticles=[]; shakeUntil=0; me=me&&{name:me.name,emoji:me.emoji};
  for(const k in animSteps) delete animSteps[k];
  show(false); $('#joinPanel').hidden=false; $('#waitPanel').hidden=true; $('#inpCode').value=''; setStatus('');
  try{history.replaceState(null,'',location.pathname)}catch{}
 }
 $('#bHome').onclick = leaveRoom;
-$('#bNewRoom').onclick = ()=>{ const n=me.name; leaveRoom(); $('#inpName').value=n; $('#bCreate').click(); };
 $('#bMusic').onclick = e=>{ ensureAC(); musicOn=!musicOn; e.target.textContent=' Música: '+(musicOn?'Sí':'No'); musicOn?startMusic():stopMusic(); };
 $('#bSfx').onclick = e=>{ sfxOn=!sfxOn; e.target.textContent=sfxOn?' FX':' FX'; };
 $('#bCreate').onclick = ()=>{
@@ -1243,7 +1252,7 @@ $('#bCreate').onclick = ()=>{
  const used=LS.get('cc_used')||[]; let room;
  do{ room=[...crypto.getRandomValues(new Uint8Array(5))].map(n=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n%31]).join(''); }while(used.includes(room));
  LS.set('cc_used',[...used,room].slice(-200));
- me={name,room,token:uid(),role:'host'}; LS.set('cc_me',me);
+ me={name,room,emoji,token:uid(),role:'host'}; LS.set('cc_me',me);
  try{history.replaceState(null,'','?sala='+room)}catch{}
  connectRoom();
 };
@@ -1253,7 +1262,7 @@ $('#bJoin').onclick = ()=>{
  const room=$('#inpCode').value.trim().toUpperCase();
  if(!name) return setStatus('Escribe tu nombre primero.');
  if(!room) return setStatus('Escribe el código de sala o crea una nueva.');
- me={name,room,token:uid(),role:'guest'}; LS.set('cc_me',me);
+ me={name,room,emoji,token:uid(),role:'guest'}; LS.set('cc_me',me);
  try{history.replaceState(null,'','?sala='+room)}catch{}
  connectRoom();
 };
@@ -1265,6 +1274,12 @@ $('#bWa').onclick = ()=>{
  open('https://wa.me/?text='+encodeURIComponent('¡Únete a la Gran Carrera de Camellos! '+url),'_blank');
 };
 addEventListener('pointerdown', ensureAC, {passive:true});
+
+// Selector de emoji
+let emoji=EMOJIS.includes(me?.emoji)?me.emoji:EMOJIS[0];
+function paintEmojis(){ $('#emojiPick').innerHTML=EMOJIS.map(e=>`<button type="button" class="${e===emoji?'on':''}">${e}</button>`).join(''); }
+$('#emojiPick').onclick=ev=>{ const b=ev.target.closest('button'); if(b){ emoji=b.textContent; paintEmojis(); } };
+paintEmojis();
 
 // Autocompletar si entra desde enlace ?sala=
 const link = new URLSearchParams(location.search).get('sala')?.toUpperCase();
