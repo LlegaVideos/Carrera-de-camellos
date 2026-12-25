@@ -200,6 +200,12 @@ input{background:#1c0a04!important;border:2px solid #a9762a!important;color:#ffe
 #ovEnd{overflow:auto}#cFx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .podium-box{position:relative;text-align:center}#cHero{width:100%;height:190px}
 #winName{font-size:32px;font-weight:900;color:#ffe27a;text-shadow:0 0 18px #ffb300,0 3px 0 #5b3308}
+#ovEnd:not([hidden]){display:flex;align-items:center;justify-content:center;padding:6px}
+.podium-box{width:min(430px,96vw);height:calc(100dvh - 24px);display:flex;flex-direction:column;padding:8px!important;margin:0}
+.half{flex:1 1 50%;min-height:0;display:flex;flex-direction:column;gap:4px}
+.half:last-child{overflow:auto;border-top:3px solid #d9a441}
+#cHero{flex:1;height:0;min-height:0}
+#winName{font-size:26px}#podList .pod-row{padding:3px 8px;margin:2px 0;font-size:14px}
 </style>
 </head>
 <body>
@@ -223,7 +229,7 @@ input{background:#1c0a04!important;border:2px solid #a9762a!important;color:#ffe
   <canvas id="cLobby"></canvas>
   <div class="marquee">
     <h1>GRAN CARRERA DE CAMELLOS</h1>
-    <p>Caseta de Feria · Hasta 7 jugadores · Torneo al mejor de 3</p>
+    <p>Caseta de Feria · Hasta 7 jugadores · Gana carreras y lidera la sala · v5</p>
   </div>
 
   <!-- Paso 1: Crear o Unirse -->
@@ -268,12 +274,18 @@ input{background:#1c0a04!important;border:2px solid #a9762a!important;color:#ffe
 <div id="ovEnd" class="overlay" hidden>
   <canvas id="cFx"></canvas>
   <div class="podium-box">
-    <h2 id="winTitle" style="color:#ffe27a"></h2>
-    <canvas id="cHero"></canvas>
-    <div id="winName"></div>
-    <div id="podList"></div>
-    <button class="btn green" id="bRematch" style="margin-top:12px">REVANCHA</button>
-    <div id="rematchHint" style="font-size:12px;color:#ffd8a8;margin-top:6px"></div>
+    <div class="half">
+      <h2 id="winTitle" style="color:#ffe27a;margin:4px"></h2>
+      <canvas id="cHero"></canvas>
+      <div id="winName"></div>
+    </div>
+    <div class="half">
+      <h3 style="color:#ffe9b0;margin:6px">🏆 Carreras ganadas en esta sala</h3>
+      <div id="podList"></div>
+      <button class="btn green" id="bRematch">SIGUIENTE CARRERA</button>
+      <button class="btn" id="bNewRoom">CREAR MI PROPIA SALA</button>
+      <div id="rematchHint"></div>
+    </div>
   </div>
 </div>
 
@@ -281,6 +293,7 @@ input{background:#1c0a04!important;border:2px solid #a9762a!important;color:#ffe
 <script>
 (()=>{
 'use strict';
+addEventListener('error',e=>{ const m=document.querySelector('#hudMsg'); if(m) m.textContent='⚠️ '+e.message+' (línea '+e.lineno+')'; });
 
 /* ================= CONFIGURACIÓN ================= */
 const META_STEPS = 35;
@@ -331,7 +344,8 @@ function noise(t,dur,vol,freq,type='highpass',pan=0){
 }
 function sfxTone(f,dur=.09,type='triangle',vol=.14,delay=0){ if(ac&&sfxOn) voice(f,ac.currentTime+delay,dur,{type,vol,a:.005,cut:6000,det:[0]}); }
 function sfxBounce(v=.5,metal){ if(!ac||!sfxOn)return; const t=ac.currentTime; noise(t,.05,.18*v,metal?3500:900,'bandpass'); sfxTone(metal?1750:190,metal?.25:.07,'sine',.12*v); }
-function sfxScore(v){ if(!v) return sfxTone(150,.25,'sawtooth',.08); for(let i=0;i<=v;i++) sfxTone(hz(72+[0,4,7,12,16][i]),.3,'triangle',.14,i*.08); }
+function sfxScore(v){ try{ scoreSound(v); }catch(e){ console.warn(e); } }
+function scoreSound(v){ if(!v) return sfxTone(150,.25,'sawtooth',.08); for(let i=0;i<=v;i++) sfxTone(hz(72+[0,4,7,12,16][i]),.3,'triangle',.14,i*.08); }
 function sfxBeep(n){ sfxTone(n===0?1046:660,n===0?.4:.16,'square',.1); }
 function playFanfare(){ if(!ac||!sfxOn)return; const t=ac.currentTime;
   [[67,0,.15],[72,.16,.15],[76,.32,.15],[79,.48,.45],[76,.96,.15],[79,1.12,1.1]].forEach(([m,d,l])=>[0,-5,-12].forEach((k,i)=>voice(hz(m+k),t+d,l,{vol:.07,cut:3800,pan:(i-1)*.5})));
@@ -388,7 +402,7 @@ function score(p,v,h){
     else if(++p.streak>=3) p.gold=true;
   } else {p.streak=0;p.gold=false;}
   p.steps=Math.min(META_STEPS,p.steps+add);
-  if(p.steps>=META_STEPS){ S.winner=p.id; S.phase='end'; if(++p.wins>=2) S.champ=p.id; }
+  if(p.steps>=META_STEPS){ S.winner=p.id; S.phase='end'; p.wins++; }
   broadcast();
 }
 let tick=null;
@@ -528,10 +542,10 @@ function applyView(snap,id){
   if(ph==='end'){
     if(lastPhase!=='end'){ stopMusic(); party=1; partyT=performance.now(); parts=[]; show(true,false,true); playFanfare(); }
     const w=snap.players.find(p=>p.id===snap.winner);
-    $('#winTitle').textContent=snap.champ?'🏆 ¡CAMPEÓN DEL TORNEO!':'¡GANADOR DE LA CARRERA!';
+    $('#winTitle').textContent='¡GANADOR DE LA CARRERA!';
     $('#winName').textContent=w.name;
-    $('#podList').innerHTML=[...snap.players].sort((a,b)=>b.wins-a.wins||b.steps-a.steps).map(p=>`<div class="pod-row ${p.id===snap.winner?'first':''}"><span style="border-left:8px solid ${p.color};padding-left:8px">${esc(p.name)}</span><span>${p.steps}/${META_STEPS} · 🏆${p.wins}</span></div>`).join('');
-    const r=snap.rematchIds.includes(myId); $('#bRematch').disabled=r; $('#bRematch').textContent=r?'LISTO ✓ ESPERANDO…':snap.champ?'NUEVO TORNEO':'SIGUIENTE CARRERA';
+    $('#podList').innerHTML=[...snap.players].sort((a,b)=>b.wins-a.wins||b.steps-a.steps).map((p,i)=>`<div class="pod-row ${p.id===snap.winner?'first':''}"><span style="border-left:8px solid ${p.color};padding-left:8px">${i+1}. ${esc(p.name)}${p.id===myId?' (Tú)':''}</span><span>🏆 ${p.wins}</span></div>`).join('');
+    const r=snap.rematchIds.includes(myId); $('#bRematch').disabled=r; $('#bRematch').textContent=r?'LISTO ✓ ESPERANDO…':'SIGUIENTE CARRERA';
   }
   lastPhase=ph;
 }
@@ -724,7 +738,7 @@ function drawParty(now){
   parts=parts.filter(p=>--p.l>0);
   parts.forEach(p=>{ p.x+=p.vx; p.y+=p.vy; p.vy+=p.g; c.fillStyle=p.col; if(p.conf) c.fillRect(p.x,p.y,6,9*Math.abs(Math.sin(p.l/8))); else { c.globalAlpha=p.l/60; c.fillRect(p.x,p.y,3,3); c.globalAlpha=1; } });
   const h=$('#cHero').getContext('2d'), [w,hh]=fit($('#cHero'),h), m=w/2, s=Math.min(1,(now-partyT)/700);
-  h.save(); h.translate(m,hh/2); h.scale(s,s);
+  h.save(); const q=s*Math.min(1,hh/180); h.translate(m,hh/2); h.scale(q,q);
   for(const d of [-1,1]){
     for(let i=0;i<11;i++){ const a=1.75-i*.24, x=d*Math.cos(a)*92, y=Math.sin(a)*82; oval(h,x,y,12,5,'#d9a441',d*(a-1.3)); oval(h,x-d*11,y-4,10,4,'#ffe27a',d*(a-.3)); }
     line(h,[[d*125,35],[d*92,-30]],'#e8bd62',6); oval(h,d*89,-37,15,7,'#ffe27a',d*1.15);
@@ -748,14 +762,23 @@ function loop(now){
 requestAnimationFrame(loop);
 
 /* ================= EVENTOS UI ================= */
-$('#bHome').onclick = ()=>{ stopMusic(); $('#lobbyScreen').hidden=false; $('#gameScreen').hidden=true; $('#ovCD').hidden=true; $('#ovEnd').hidden=true; document.body.classList.remove('blurred'); };
+function leaveRoom(){
+  stopMusic(); clearConn(); S=null; V=null; myId=null; lastPhase=''; lastCd=-1; party=0; rush=false; me=me&&{name:me.name};
+  for(const k in animSteps) delete animSteps[k];
+  show(false); $('#joinPanel').hidden=false; $('#waitPanel').hidden=true; $('#inpCode').value=''; setStatus('');
+  try{history.replaceState(null,'',location.pathname)}catch{}
+}
+$('#bHome').onclick = leaveRoom;
+$('#bNewRoom').onclick = ()=>{ const n=me.name; leaveRoom(); $('#inpName').value=n; $('#bCreate').click(); };
 $('#bMusic').onclick = e=>{ ensureAC(); musicOn=!musicOn; e.target.textContent='🎺 Música: '+(musicOn?'Sí':'No'); musicOn?startMusic():stopMusic(); };
 $('#bSfx').onclick = e=>{ sfxOn=!sfxOn; e.target.textContent=sfxOn?'🔊 FX':'🔇 FX'; };
 $('#bCreate').onclick = ()=>{
   ensureAC();
   const name=$('#inpName').value.trim();
   if(!name) return setStatus('Escribe tu nombre primero.');
-  const room=newCode();
+  const used=LS.get('cc_used')||[]; let room;
+  do{ room=[...crypto.getRandomValues(new Uint8Array(5))].map(n=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n%31]).join(''); }while(used.includes(room));
+  LS.set('cc_used',[...used,room].slice(-200));
   me={name,room,token:uid(),role:'host'}; LS.set('cc_me',me);
   try{history.replaceState(null,'','?sala='+room)}catch{}
   connectRoom();
