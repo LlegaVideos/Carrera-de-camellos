@@ -390,9 +390,28 @@ input:focus{outline:none;border-color:#fff0a8!important;box-shadow:0 0 0 3px #ff
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
 </style>
+<style id="ios-premium">
+.screen.fair-bg{position:fixed!important;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom)}
+html,body{touch-action:manipulation}
+#gameScreen,#cBoard{touch-action:none}
+#bar{height:calc(54px + env(safe-area-inset-top));backdrop-filter:none;-webkit-backdrop-filter:none}
+.screen{inset:calc(54px + env(safe-area-inset-top)) 0 0 0}
+.overlay{backdrop-filter:none;-webkit-backdrop-filter:none}
+#cTrack,#cBoard{filter:none}#blurTarget{will-change:auto}#cFx{mix-blend-mode:normal}
+body.blurred #blurTarget{filter:brightness(.55)}
+#boot{position:fixed;left:12px;right:12px;bottom:14px;z-index:99;padding:12px;border-radius:14px;background:#000e;border:1px solid #ffd779;text-align:center;font-size:13px}
+#trackWrap::after,#boardWrap::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 2px #f4d18a88,inset 0 0 0 5px #3a151088,inset 0 0 42px #0b0408cc}
+.marquee h1{font-family:'Fredoka',Georgia,serif;background-size:100% 100%!important}
+.marquee::after,.marquee::before{animation:twinkle 1.6s ease-in-out infinite alternate}
+@keyframes twinkle{to{opacity:.3}}
+.btn{position:relative;overflow:hidden}
+.btn::after{content:"";position:absolute;top:0;bottom:0;width:30%;left:-45%;background:linear-gradient(100deg,transparent,#fff7,transparent);transform:skewX(-20deg);animation:shine 3.8s ease-in-out infinite}
+@keyframes shine{55%,100%{left:130%}}
+</style>
 </head>
 <body>
 
+<div id="boot">Si ves este aviso, el juego no se está ejecutando.<br>Ábrelo en Safari desde una dirección web (https://), no desde Archivos.</div>
 <div id="bar">
  <div class="left">
  <button class="ico-btn" id="bHome"> Inicio</button>
@@ -473,11 +492,13 @@ input:focus{outline:none;border-color:#fff0a8!important;box-shadow:0 0 0 3px #ff
  </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.4/mqtt.min.js';document.head.appendChild(s)"></script>
 <script>
 (()=>{
 'use strict';
-addEventListener('error',e=>{ const m=document.querySelector('#hudMsg'); if(m) m.textContent=' '+e.message+' (línea '+e.lineno+')'; });
+document.getElementById('boot')?.remove();
+try{ navigator.audioSession.type='playback'; }catch{}
+addEventListener('error',e=>{ const g=document.querySelector('#gameScreen'); const m=document.querySelector(g&&g.hidden?'#st':'#hudMsg'); if(m) m.textContent=' '+e.message+' (línea '+e.lineno+')'; });
 
 /* ================= CONFIGURACIÓN ================= */
 const META_STEPS = 35;
@@ -647,7 +668,7 @@ function clearConn(){
 }
 function connectRoom(){
  clearConn();
- if(!window.mqtt){ setStatus('Error cargando red MQTT.'); return; }
+ if(!window.mqtt){ setStatus('Cargando la red… vuelve a pulsar en unos segundos.'); return; }
  $('#roomChip').textContent = 'SALA '+me.room;
  $('#lblRoom').textContent = me.room;
  $('#joinPanel').hidden = true;
@@ -746,8 +767,19 @@ const oval=(c,x,y,rx,ry,f,rot=0)=>{ c.fillStyle=f; c.beginPath(); c.ellipse(x,y,
 function line(c,pts,col,w){ c.strokeStyle=col; c.lineWidth=w; c.lineCap=c.lineJoin='round'; c.beginPath(); pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p)); c.stroke(); }
 function bulbs(c,x0,y0,x1,y1,n,now){ for(let i=0;i<=n;i++){ const x=x0+(x1-x0)*i/n, y=y0+(y1-y0)*i/n, on=(i+Math.floor(now/220))%3; c.shadowColor='#ffb52e'; c.shadowBlur=on?9:0; ball2(c,x,y,3,on?['#fff','#ffd66b','#e8930c']:['#c9a36a','#6b4313']); } c.shadowBlur=0; }
 function roundRectPath(c,x,y,w,h,r){
+ c.beginPath();
  if(typeof c.roundRect==='function'){c.roundRect(x,y,w,h,r);return;}
  const q=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+q,y);c.lineTo(x+w-q,y);c.quadraticCurveTo(x+w,y,x+w,y+q);c.lineTo(x+w,y+h-q);c.quadraticCurveTo(x+w,y+h,x+w-q,y+h);c.lineTo(x+q,y+h);c.quadraticCurveTo(x,y+h,x,y+h-q);c.lineTo(x,y+q);c.quadraticCurveTo(x,y,x+q,y);c.closePath();
+}
+function jockey(c,color,phase){
+ const b=Math.sin(phase*2)*1.2; c.save(); c.translate(0,b); c.shadowBlur=0;
+ line(c,[[2,-15],[6,-10],[3,-4]],'#fff4df',3.6); line(c,[[3,-4],[1,-3]],'#24121a',3.4);
+ line(c,[[3,-16],[-1,-24]],color,7.5); line(c,[[3,-17],[0,-23]],'#ffffffaa',1.4);
+ line(c,[[0,-22],[-5,-18],[-10,-17]],color,3); oval(c,-10,-17,1.7,1.7,'#e8b48a');
+ line(c,[[-1,-23],[9,-22+b],[13,-24+b*2]],color,1.8);
+ ball2(c,-3,-29,4,['#ffe4c4','#d9a070','#9a6040']);
+ c.fillStyle=color; c.beginPath(); c.arc(-3,-30,4.6,Math.PI,0); c.fill(); line(c,[[-7,-30],[-10,-29.5]],color,1.8);
+ oval(c,-3,-34.6,1.3,1.3,'#ffe08a'); oval(c,-5,-29,.7,.7,'#1b1114'); c.restore();
 }
 function drawCamel(c,x,y,s,color,num,phase,me_){
  c.save(); c.translate(x,y); c.scale(s,s);
@@ -808,6 +840,7 @@ function drawCamel(c,x,y,s,color,num,phase,me_){
  c.beginPath();c.moveTo(-2,-14);c.quadraticCurveTo(0,-19,5,-14);c.lineTo(5,-11);c.lineTo(-2,-11);c.closePath();
  c.fillStyle='#51302a';c.fill();c.strokeStyle='#e6bd70';c.lineWidth=1;c.stroke();
  oval(c,10,-2,3.1,4.2,'#e2af62');line(c,[[10,-5],[10,2]],'#78401f',.8);
+ jockey(c,color,phase);
  // Arnés y riendas.
  line(c,[[-19,-18],[-13,-15],[-9,-17]],'#42252a',1.25);
  line(c,[[-20,-18],[-18,-9],[-8,-7]],'#d9aa65',.9);
@@ -888,7 +921,7 @@ function drawTrack(now){
    const gap=goal-animSteps[p.id];animSteps[p.id]+=gap*(replay?.04:.105);
    const moving=Math.abs(gap)>.045;
    const x=tW-padR-27-Math.min(1,animSteps[p.id]/META_STEPS)*run;
-   const y=top+i*laneH+laneH*.58, sc=Math.min(.96,laneH/42);
+   const y=top+i*laneH+laneH*.58, sc=Math.min(.96,laneH/44);
    // Estelas de velocidad discretas detrás del camello.
    if(moving){
      const speed=Math.min(1,Math.abs(gap)*2.8);
@@ -1182,6 +1215,10 @@ function loop(now){
  if(party&&!$('#ovEnd').hidden) drawParty(now);
  if(!$('#lobbyScreen').hidden){ const x=$('#cLobby').getContext('2d'), [w,h]=fit($('#cLobby'),x);
  const glow=x.createRadialGradient(w/2,h*.45,2,w/2,h*.45,w*.55);glow.addColorStop(0,'#ffcf7530');glow.addColorStop(1,'#ffcf7500');x.fillStyle=glow;x.fillRect(0,0,w,h);
+ x.save();x.globalCompositeOperation='lighter';
+ for(const d of [-1,1]){const a=Math.sin(now/1400)*w*.12*d,b=x.createLinearGradient(0,0,0,h);b.addColorStop(0,'#ffe2a040');b.addColorStop(1,'#ffe2a000');x.fillStyle=b;x.beginPath();x.moveTo(w/2+d*w*.48,0);x.lineTo(w/2+a-34,h);x.lineTo(w/2+a+34,h);x.fill();}
+ for(let i=0;i<18;i++){const t=(now/4200+i*.137)%1;oval(x,(i*73.7)%w,h*(1-t),1.4,1.4,`rgba(255,222,140,${Math.sin(t*Math.PI)*.8})`);}
+ x.restore();
  bulbs(x,6,18,w-6,18,18,now);
  for(let i=0;i<5;i++){const xx=w*(.12+i*.19);x.fillStyle=i%2?'#fff0c5':'#d85a49';x.beginPath();x.moveTo(xx-7,0);x.lineTo(xx+7,0);x.lineTo(xx,13);x.closePath();x.fill();}
  for(let i=0;i<4;i++) drawCamel(x,w*(.16+i*.23),h*.70,Math.min(1.08,h/132),LANE_COLORS[i],i+1,now/95+i*.8,false); }
