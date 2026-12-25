@@ -410,11 +410,9 @@ body.blurred #blurTarget{filter:brightness(.55)}
 </style>
 <style>
 .screen.fair-bg>*{flex-shrink:0}
-#emojiPick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0}
-#emojiPick button{font-size:24px;padding:5px 0;border-radius:11px;border:2px solid #e4c07844;background:#0005;cursor:pointer}
-#emojiPick button.on{border-color:#ffe17f;background:#e9aa2f44;box-shadow:0 0 12px #f7bd4c88}
-#trackWrap{height:39%!important}
-#boardWrap{height:61%!important;padding-bottom:calc(50px + env(safe-area-inset-bottom))}
+#emojiPick{width:100%;padding:10px;margin:6px 0;border-radius:13px;border:1.5px solid #d6a64c;background:#f8ead0;color:#30151a;font-size:22px;text-align:center;text-align-last:center}
+
+
 </style>
 </head>
 <body>
@@ -439,14 +437,14 @@ body.blurred #blurTarget{filter:brightness(.55)}
  <canvas id="cLobby"></canvas>
  <div class="marquee">
  <h1>GRAN CARRERA DE CAMELLOS</h1>
- <p>Caseta de Feria · Hasta 7 jugadores · Gana carreras y lidera la sala · v6</p>
+ <p>Caseta de Feria · Hasta 7 jugadores · Gana carreras y lidera la sala · v7</p>
  </div>
 
  <!-- Paso 1: Crear o Unirse -->
  <div class="panel" id="joinPanel">
  <input id="inpName" maxlength="14" placeholder="Tu nombre (jinete)">
  <div style="font-size:12px;text-align:center;color:#ffd8a8;margin-top:4px">Elige tu emoji</div>
- <div id="emojiPick"></div>
+ <select id="emojiPick" aria-label="Elige tu emoji"></select>
  <input id="inpCode" maxlength="5" placeholder="Código de sala (para unirte)" style="text-transform:uppercase">
  <button class="btn gold" id="bJoin">UNIRME A LA SALA</button>
  <button class="btn" id="bCreate">CREAR MI PROPIA SALA</button>
@@ -1277,8 +1275,8 @@ addEventListener('pointerdown', ensureAC, {passive:true});
 
 // Selector de emoji
 let emoji=EMOJIS.includes(me?.emoji)?me.emoji:EMOJIS[0];
-function paintEmojis(){ $('#emojiPick').innerHTML=EMOJIS.map(e=>`<button type="button" class="${e===emoji?'on':''}">${e}</button>`).join(''); }
-$('#emojiPick').onclick=ev=>{ const b=ev.target.closest('button'); if(b){ emoji=b.textContent; paintEmojis(); } };
+function paintEmojis(){ $('#emojiPick').innerHTML=EMOJIS.map(e=>`<option ${e===emoji?'selected':''}>${e}</option>`).join(''); }
+$('#emojiPick').onchange=ev=>{ emoji=ev.target.value; };
 paintEmojis();
 
 // Autocompletar si entra desde enlace ?sala=
